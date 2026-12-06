@@ -8,11 +8,11 @@ export function globalPreload({port}) {
   return 'port.postMessage({argv: process.argv, execArgv: process.execArgv})'
 }
 
-let defaultPostfixes, postfixesByType = {json: [['index.json'], ['.json', '/index.json']]}
+let defaultPostfixes, postfixesByType = {json: [['.json', '/index.json'], ['index.json']]}
 export async function initialize(data) {
   let {lookFor} = await getConfig(data)
 
-  defaultPostfixes = [lookFor.map(e => `index.${e}`), lookFor.map(e => `.${e}`).concat(lookFor.map(e => `/index.${e}`))]
+  defaultPostfixes = [lookFor.map(e => `.${e}`).concat(lookFor.map(e => `/index.${e}`)), lookFor.map(e => `index.${e}`)]
 }
 
 let winAbsPath = /^[/\\]?[a-z]:[/\\]/i, relSpecs = ['.', '..']
@@ -26,17 +26,17 @@ export async function resolve(specifier, context, nextResolve) {
     try {return await nextResolve(specifier)} catch (e) {error = e}
   }
 
-  let {type} = context.importAttributes ?? context.importAssertions
   let trySpec = error ? specifier : new URL(prefix + specifier, context.parentURL).href
+  let isDir = trySpec.endsWith('/'), {type} = context.importAttributes ?? context.importAssertions
 
-  let postfixes = trySpec.endsWith('/')
-    ? postfixesByType[type]?.[0] ?? (await initPromise, defaultPostfixes[0]) : knownExts.includes(extname(trySpec)) ? empty
-    : postfixesByType[type]?.[1] ?? (await initPromise, defaultPostfixes[1])
+  let postfixes = !isDir && knownExts.includes(extname(trySpec)) ? empty
+    : postfixesByType[type]?.[+isDir] ?? (await initPromise, defaultPostfixes[+isDir])
 
   for (let postfix of postfixes) {
     try {return await nextResolve(trySpec + postfix)} catch {}
   }
 
   if (error) throw error
+
   return await nextResolve(trySpec)
 }
